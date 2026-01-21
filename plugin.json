@@ -1,0 +1,24 @@
+{
+    "name": "RSSManager",
+    "description": "Manage RSS feeds, display them as widgets, and import feed items as annotations.",
+    "version": "1.0.0",
+    "theme": false,
+    "require": {
+        "piwik": ">=4.0.0,<6.0.0",
+        "php": ">=7.4.0"
+    },
+    "authors": [
+        {
+            "name": "Matomo",
+            "homepage": "https://matomo.org"
+        }
+    ],
+    "license": "GPL v3+",
+    "homepage": "https://matomo.org",
+    "keywords": [
+        "rss",
+        "feed",
+        "widget",
+        "annotations"
+    ]
+}

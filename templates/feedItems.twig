@@ -1,0 +1,280 @@
+{% extends 'admin.twig' %}
+
+{% block content %}
+<div class="rss-manager feed-items">
+    <div class="feed-header">
+        <h2>{{ feed.name }}</h2>
+        <p class="feed-meta">
+            <span class="feed-url">{{ feed.url }}</span>
+            <span class="feed-site">{{ 'General_Website'|translate }}: {{ siteName }}</span>
+        </p>
+        <a href="{{ linkTo({'module': 'RSSManager', 'action': 'index'}) }}" class="btn-flat">&larr; {{ 'RSSManager_BackToFeeds'|translate }}</a>
+    </div>
+
+    {% if error %}
+        <div class="alert alert-danger">
+            {{ 'RSSManager_FeedError'|translate }}: {{ error }}
+        </div>
+    {% elseif items is empty %}
+        <div class="alert alert-warning">
+            {{ 'RSSManager_NoItems'|translate }}
+        </div>
+    {% else %}
+        <!-- Import Options -->
+        <div class="import-options card">
+            <div class="card-content">
+                <h3>{{ 'RSSManager_ImportOptions'|translate }}</h3>
+                <div class="form-inline">
+                    <div class="form-group">
+                        <label for="notePrefix">{{ 'RSSManager_NotePrefix'|translate }}</label>
+                        <input type="text" id="notePrefix" class="form-control" placeholder="{{ 'RSSManager_NotePrefixPlaceholder'|translate }}" maxlength="50">
+                    </div>
+                    <div class="form-group checkbox-group">
+                        <label for="starredImport">
+                            <input type="checkbox" id="starredImport">
+                            <span>{{ 'RSSManager_StarAnnotations'|translate }}</span>
+                        </label>
+                    </div>
+                </div>
+                <div class="import-actions">
+                    <button type="button" class="btn" id="importSelectedBtn" disabled>{{ 'RSSManager_ImportSelected'|translate }}</button>
+                    <button type="button" class="btn" id="importAllBtn">{{ 'RSSManager_ImportAll'|translate }}</button>
+                    <button type="button" class="btn-flat" id="refreshBtn">{{ 'RSSManager_RefreshFeed'|translate }}</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Items Table -->
+        <div class="card">
+            <div class="card-content">
+                <table class="entityTable dataTable" id="itemsTable">
+                    <thead>
+                        <tr>
+                            <th class="checkbox-col">
+                                <input type="checkbox" id="selectAll">
+                            </th>
+                            <th>{{ 'General_Date'|translate }}</th>
+                            <th>{{ 'RSSManager_Title'|translate }}</th>
+                            <th>{{ 'RSSManager_Description'|translate }}</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for index, item in items %}
+                        <tr data-index="{{ index }}">
+                            <td class="checkbox-col">
+                                <input type="checkbox" class="item-checkbox" data-index="{{ index }}">
+                            </td>
+                            <td class="date-col">{{ item.date }}</td>
+                            <td class="title-col">
+                                <a href="{{ item.link }}" target="_blank" rel="noopener noreferrer">{{ item.title }}</a>
+                            </td>
+                            <td class="description-col" title="{{ item.description }}">
+                                {% if feed.show_description and item.description %}
+                                    {{ item.description|length > 150 ? item.description[:150] ~ '...' : item.description }}
+                                {% endif %}
+                            </td>
+                            <td class="actions">
+                                <a href="#" class="import-single-btn" data-index="{{ index }}">{{ 'RSSManager_Import'|translate }}</a>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Import Results Modal -->
+        <div id="resultsModal" class="modal" style="display: none;">
+            <div class="modal-content">
+                <h3>{{ 'RSSManager_ImportResults'|translate }}</h3>
+                <div id="resultsContent"></div>
+                <div class="form-actions">
+                    <button type="button" class="btn" id="closeResultsBtn">{{ 'General_Close'|translate }}</button>
+                </div>
+            </div>
+        </div>
+    {% endif %}
+</div>
+
+{% if items is not empty %}
+<script>
+(function() {
+    var idFeed = {{ feed.idfeed }};
+    var resultsModal = document.getElementById('resultsModal');
+
+    // Select all checkbox
+    document.getElementById('selectAll').addEventListener('change', function() {
+        var checkboxes = document.querySelectorAll('.item-checkbox');
+        checkboxes.forEach(function(cb) {
+            cb.checked = this.checked;
+        }.bind(this));
+        updateImportSelectedBtn();
+    });
+
+    // Individual checkboxes
+    document.querySelectorAll('.item-checkbox').forEach(function(cb) {
+        cb.addEventListener('change', updateImportSelectedBtn);
+    });
+
+    function updateImportSelectedBtn() {
+        var checked = document.querySelectorAll('.item-checkbox:checked').length;
+        document.getElementById('importSelectedBtn').disabled = checked === 0;
+    }
+
+    function getImportOptions() {
+        return {
+            notePrefix: document.getElementById('notePrefix').value,
+            starred: document.getElementById('starredImport').checked ? '1' : '0'
+        };
+    }
+
+    function showResults(data) {
+        var content = '<p>{{ 'RSSManager_ImportedCount'|translate }}: ' + data.imported + '</p>';
+        if (data.errors > 0) {
+            content += '<p class="text-danger">{{ 'RSSManager_ErrorCount'|translate }}: ' + data.errors + '</p>';
+        }
+        if (data.results && data.results.length > 0) {
+            content += '<ul class="results-list">';
+            data.results.forEach(function(r) {
+                var icon = r.success ? '&#10003;' : '&#10007;';
+                var cls = r.success ? 'success' : 'error';
+                content += '<li class="' + cls + '">' + icon + ' ' + r.title;
+                if (r.error) {
+                    content += ' <span class="error-msg">(' + r.error + ')</span>';
+                }
+                content += '</li>';
+            });
+            content += '</ul>';
+        }
+        document.getElementById('resultsContent').innerHTML = content;
+        resultsModal.style.display = 'flex';
+    }
+
+    // Import single item
+    document.querySelectorAll('.import-single-btn').forEach(function(btn) {
+        btn.addEventListener('click', function(e) {
+            e.preventDefault();
+            var index = this.dataset.index;
+            var options = getImportOptions();
+
+            var formData = new FormData();
+            formData.append('module', 'RSSManager');
+            formData.append('action', 'importItem');
+            formData.append('idFeed', idFeed);
+            formData.append('itemIndex', index);
+            formData.append('notePrefix', options.notePrefix);
+            formData.append('starred', options.starred);
+
+            fetch('index.php', {
+                method: 'POST',
+                body: formData,
+                credentials: 'same-origin'
+            })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (data.success) {
+                    alert('{{ 'RSSManager_ItemImported'|translate }}');
+                } else {
+                    alert('Error: ' + data.error);
+                }
+            });
+        });
+    });
+
+    // Import selected
+    document.getElementById('importSelectedBtn').addEventListener('click', function() {
+        var indices = [];
+        document.querySelectorAll('.item-checkbox:checked').forEach(function(cb) {
+            indices.push(cb.dataset.index);
+        });
+
+        if (indices.length === 0) return;
+
+        var options = getImportOptions();
+        var formData = new FormData();
+        formData.append('module', 'RSSManager');
+        formData.append('action', 'importSelected');
+        formData.append('idFeed', idFeed);
+        formData.append('indices', indices.join(','));
+        formData.append('notePrefix', options.notePrefix);
+        formData.append('starred', options.starred);
+
+        fetch('index.php', {
+            method: 'POST',
+            body: formData,
+            credentials: 'same-origin'
+        })
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            if (data.success) {
+                showResults(data);
+            } else {
+                alert('Error: ' + data.error);
+            }
+        });
+    });
+
+    // Import all
+    document.getElementById('importAllBtn').addEventListener('click', function() {
+        if (!confirm('{{ 'RSSManager_ImportAllConfirm'|translate }}')) return;
+
+        var options = getImportOptions();
+        var formData = new FormData();
+        formData.append('module', 'RSSManager');
+        formData.append('action', 'importAll');
+        formData.append('idFeed', idFeed);
+        formData.append('notePrefix', options.notePrefix);
+        formData.append('starred', options.starred);
+
+        fetch('index.php', {
+            method: 'POST',
+            body: formData,
+            credentials: 'same-origin'
+        })
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            if (data.success) {
+                showResults(data);
+            } else {
+                alert('Error: ' + data.error);
+            }
+        });
+    });
+
+    // Refresh feed
+    document.getElementById('refreshBtn').addEventListener('click', function() {
+        var formData = new FormData();
+        formData.append('module', 'RSSManager');
+        formData.append('action', 'refreshFeed');
+        formData.append('idFeed', idFeed);
+
+        fetch('index.php', {
+            method: 'POST',
+            body: formData,
+            credentials: 'same-origin'
+        })
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            if (data.success) {
+                location.reload();
+            } else {
+                alert('Error: ' + data.error);
+            }
+        });
+    });
+
+    // Close results modal
+    document.getElementById('closeResultsBtn').addEventListener('click', function() {
+        resultsModal.style.display = 'none';
+    });
+
+    resultsModal.addEventListener('click', function(e) {
+        if (e.target === resultsModal) {
+            resultsModal.style.display = 'none';
+        }
+    });
+})();
+</script>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,25 @@
+{% if error %}
+    <div class="rss-widget-error">
+        <p>{{ 'RSSManager_FeedError'|translate }}: {{ error }}</p>
+    </div>
+{% elseif items is empty %}
+    <div class="rss-widget-empty">
+        <p>{{ 'RSSManager_NoItems'|translate }}</p>
+    </div>
+{% else %}
+    <div class="rss-widget">
+        <ul class="rss-items">
+            {% for item in items %}
+            <li class="rss-item">
+                <a href="{{ item.link }}" target="_blank" rel="noopener noreferrer" class="rss-title">
+                    {{ item.title }}
+                </a>
+                <span class="rss-date">{{ item.date }}</span>
+                {% if feed.show_description and item.description %}
+                    <p class="rss-description">{{ item.description|length > 200 ? item.description[:200] ~ '...' : item.description }}</p>
+                {% endif %}
+            </li>
+            {% endfor %}
+        </ul>
+    </div>
+{% endif %}

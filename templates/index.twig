@@ -1,0 +1,235 @@
+{% extends 'admin.twig' %}
+
+{% block content %}
+<div class="rss-manager">
+    <h2>{{ 'RSSManager_RSSFeeds'|translate }}</h2>
+
+    <div class="toolbar">
+        <button type="button" class="btn" id="addFeedBtn">+ {{ 'RSSManager_AddFeed'|translate }}</button>
+    </div>
+
+    <!-- Add/Edit Modal -->
+    <div id="feedModal" class="modal" style="display: none;">
+        <div class="modal-content">
+            <h3 id="modalTitle">{{ 'RSSManager_AddFeed'|translate }}</h3>
+            <form id="feedForm">
+                <input type="hidden" id="editIdFeed" value="">
+
+                <div class="form-group">
+                    <label for="nameInput">{{ 'General_Name'|translate }} *</label>
+                    <input type="text" id="nameInput" class="form-control" maxlength="255" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="urlInput">{{ 'RSSManager_FeedUrl'|translate }} *</label>
+                    <input type="url" id="urlInput" class="form-control" maxlength="2048" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="siteSelect">{{ 'General_Website'|translate }} *</label>
+                    <select id="siteSelect" class="form-control" required>
+                        <option value="">{{ 'RSSManager_SelectSite'|translate }}</option>
+                        {% for idSite, name in sites %}
+                        <option value="{{ idSite }}">{{ name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="maxItemsInput">{{ 'RSSManager_MaxItems'|translate }}</label>
+                    <input type="number" id="maxItemsInput" class="form-control" value="10" min="1" max="50">
+                </div>
+
+                <div class="form-group checkbox-group">
+                    <label for="enabledInput">
+                        <input type="checkbox" id="enabledInput" checked>
+                        <span>{{ 'RSSManager_Enabled'|translate }}</span>
+                    </label>
+                </div>
+
+                <div class="form-group checkbox-group">
+                    <label for="showDescriptionInput">
+                        <input type="checkbox" id="showDescriptionInput" checked>
+                        <span>{{ 'RSSManager_ShowDescription'|translate }}</span>
+                    </label>
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn" id="saveBtn">{{ 'General_Save'|translate }}</button>
+                    <button type="button" class="btn-flat" id="cancelBtn">{{ 'General_Cancel'|translate }}</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Feeds Table -->
+    <div class="card">
+        <div class="card-content">
+            {% if feeds is empty %}
+                <p>{{ 'RSSManager_NoFeedsConfigured'|translate }}</p>
+            {% else %}
+                <table class="entityTable dataTable" id="feedsTable">
+                    <thead>
+                        <tr>
+                            <th>{{ 'General_Name'|translate }}</th>
+                            <th>{{ 'RSSManager_FeedUrl'|translate }}</th>
+                            <th>{{ 'General_Website'|translate }}</th>
+                            <th>{{ 'RSSManager_MaxItems'|translate }}</th>
+                            <th>{{ 'RSSManager_Enabled'|translate }}</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for feed in feeds %}
+                        <tr data-id="{{ feed.idfeed }}">
+                            <td>{{ feed.name }}</td>
+                            <td class="url-cell" title="{{ feed.url }}">{{ feed.url|length > 50 ? feed.url[:50] ~ '...' : feed.url }}</td>
+                            <td>{{ feed.site_name }}</td>
+                            <td>{{ feed.max_items }}</td>
+                            <td>
+                                {% if feed.enabled %}
+                                    <span class="status-enabled">{{ 'General_Yes'|translate }}</span>
+                                {% else %}
+                                    <span class="status-disabled">{{ 'General_No'|translate }}</span>
+                                {% endif %}
+                            </td>
+                            <td class="actions">
+                                <a href="{{ linkTo({'module': 'RSSManager', 'action': 'viewFeed', 'idFeed': feed.idfeed}) }}" class="view-btn">{{ 'RSSManager_ViewItems'|translate }}</a>
+                                |
+                                <a href="#" class="edit-btn"
+                                   data-id="{{ feed.idfeed }}"
+                                   data-name="{{ feed.name|e('html_attr') }}"
+                                   data-url="{{ feed.url|e('html_attr') }}"
+                                   data-idsite="{{ feed.idsite }}"
+                                   data-enabled="{{ feed.enabled }}"
+                                   data-showdescription="{{ feed.show_description }}"
+                                   data-maxitems="{{ feed.max_items }}">{{ 'General_Edit'|translate }}</a>
+                                |
+                                <a href="#" class="delete-btn" data-id="{{ feed.idfeed }}">{{ 'General_Delete'|translate }}</a>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<script>
+(function() {
+    var modal = document.getElementById('feedModal');
+    var form = document.getElementById('feedForm');
+    var isEditing = false;
+
+    // Add button
+    document.getElementById('addFeedBtn').addEventListener('click', function() {
+        isEditing = false;
+        document.getElementById('modalTitle').textContent = '{{ 'RSSManager_AddFeed'|translate }}';
+        document.getElementById('editIdFeed').value = '';
+        document.getElementById('nameInput').value = '';
+        document.getElementById('urlInput').value = '';
+        document.getElementById('siteSelect').value = '';
+        document.getElementById('maxItemsInput').value = '10';
+        document.getElementById('enabledInput').checked = true;
+        document.getElementById('showDescriptionInput').checked = true;
+        modal.style.display = 'flex';
+    });
+
+    // Edit buttons
+    document.querySelectorAll('.edit-btn').forEach(function(btn) {
+        btn.addEventListener('click', function(e) {
+            e.preventDefault();
+            isEditing = true;
+            document.getElementById('modalTitle').textContent = '{{ 'RSSManager_EditFeed'|translate }}';
+            document.getElementById('editIdFeed').value = this.dataset.id;
+            document.getElementById('nameInput').value = this.dataset.name;
+            document.getElementById('urlInput').value = this.dataset.url;
+            document.getElementById('siteSelect').value = this.dataset.idsite;
+            document.getElementById('maxItemsInput').value = this.dataset.maxitems;
+            document.getElementById('enabledInput').checked = this.dataset.enabled === '1';
+            document.getElementById('showDescriptionInput').checked = this.dataset.showdescription === '1';
+            modal.style.display = 'flex';
+        });
+    });
+
+    // Cancel button
+    document.getElementById('cancelBtn').addEventListener('click', function() {
+        modal.style.display = 'none';
+    });
+
+    // Close modal on outside click
+    modal.addEventListener('click', function(e) {
+        if (e.target === modal) {
+            modal.style.display = 'none';
+        }
+    });
+
+    // Save form
+    form.addEventListener('submit', function(e) {
+        e.preventDefault();
+
+        var formData = new FormData();
+        formData.append('module', 'RSSManager');
+
+        if (isEditing) {
+            formData.append('action', 'save');
+            formData.append('idFeed', document.getElementById('editIdFeed').value);
+        } else {
+            formData.append('action', 'add');
+        }
+
+        formData.append('name', document.getElementById('nameInput').value);
+        formData.append('url', document.getElementById('urlInput').value);
+        formData.append('idSite', document.getElementById('siteSelect').value);
+        formData.append('maxItems', document.getElementById('maxItemsInput').value);
+        formData.append('enabled', document.getElementById('enabledInput').checked ? '1' : '0');
+        formData.append('showDescription', document.getElementById('showDescriptionInput').checked ? '1' : '0');
+
+        fetch('index.php', {
+            method: 'POST',
+            body: formData,
+            credentials: 'same-origin'
+        })
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            if (data.success) {
+                location.reload();
+            } else {
+                alert('Error: ' + data.error);
+            }
+        })
+        .catch(function(err) {
+            alert('Error saving feed');
+        });
+    });
+
+    // Delete buttons
+    document.querySelectorAll('.delete-btn').forEach(function(btn) {
+        btn.addEventListener('click', function(e) {
+            e.preventDefault();
+            if (!confirm('{{ 'RSSManager_DeleteConfirm'|translate }}')) return;
+
+            var formData = new FormData();
+            formData.append('module', 'RSSManager');
+            formData.append('action', 'delete');
+            formData.append('idFeed', this.dataset.id);
+
+            fetch('index.php', {
+                method: 'POST',
+                body: formData,
+                credentials: 'same-origin'
+            })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (data.success) {
+                    location.reload();
+                } else {
+                    alert('Error: ' + data.error);
+                }
+            });
+        });
+    });
+})();
+</script>
+{% endblock %}
